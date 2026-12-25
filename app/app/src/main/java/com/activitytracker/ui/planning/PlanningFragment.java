@@ -3,6 +3,7 @@ package com.activitytracker.ui.planning;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -39,6 +40,7 @@ import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 
 import android.widget.ArrayAdapter;
 import android.widget.AutoCompleteTextView;
@@ -67,8 +69,10 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
     private TextView textMealPrimary;
     private TextView textMealSecondary;
 
+    private TextInputLayout tilMealStartTime;
     private TextInputEditText etMealStartTime;
     private TextInputEditText etInsulinDose;
+    private TextInputLayout tilInsulinTime;
     private TextInputEditText etInsulinTime;
     private AutoCompleteTextView actvMealTimeZone;
 
@@ -146,10 +150,19 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
         textMealPrimary = root.findViewById(R.id.text_meal_primary_summary);
         textMealSecondary = root.findViewById(R.id.text_meal_secondary_summary);
 
+        tilMealStartTime = root.findViewById(R.id.til_meal_start_time);
         etMealStartTime = root.findViewById(R.id.et_meal_start_time);
         etInsulinDose = root.findViewById(R.id.et_insulin_dose);
+        tilInsulinTime = root.findViewById(R.id.til_insulin_time);
         etInsulinTime = root.findViewById(R.id.et_insulin_time);
         actvMealTimeZone = root.findViewById(R.id.actv_meal_time_zone);
+
+        if (tilMealStartTime != null) {
+            tilMealStartTime.setEndIconVisible(false);
+        }
+        if (tilInsulinTime != null) {
+            tilInsulinTime.setEndIconVisible(false);
+        }
 
         btnPopulateLastMeal = root.findViewById(R.id.btn_populate_last_meal);
         btnPopulateTemplate = root.findViewById(R.id.btn_populate_template);
@@ -167,25 +180,41 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
     }
 
     private void setupListeners() {
-        // Meal Start Time picker
-        etMealStartTime.setOnClickListener(v -> showTimePicker((hour, minute) -> {
-            String timeStr = DateTimeUtil.formatTime(hour, minute);
-            etMealStartTime.setText(timeStr);
-            if (activeMeal != null) {
-                activeMeal.setStartTime(timeStr);
-                mealRepository.saveOrUpdateMeal(activeMeal);
-            }
-        }));
+        // Meal Start Time picker & inline clear action
+        etMealStartTime.setOnClickListener(v -> showTimePicker(
+                activeMeal != null ? activeMeal.getStartTime() : "",
+                new OnTimeChangeListener() {
+                    @Override
+                    public void onTimeSelected(int hour, int minute) {
+                        setMealStartTime(DateTimeUtil.formatTime(hour, minute));
+                    }
 
-        // Insulin Injection Time picker
-        etInsulinTime.setOnClickListener(v -> showTimePicker((hour, minute) -> {
-            String timeStr = DateTimeUtil.formatTime(hour, minute);
-            etInsulinTime.setText(timeStr);
-            if (activeMeal != null) {
-                activeMeal.setInsulinTime(timeStr);
-                mealRepository.saveOrUpdateMeal(activeMeal);
-            }
-        }));
+                    @Override
+                    public void onTimeCleared() {
+                        clearMealStartTime();
+                    }
+                }));
+        if (tilMealStartTime != null) {
+            tilMealStartTime.setEndIconOnClickListener(v -> clearMealStartTime());
+        }
+
+        // Insulin Injection Time picker & inline clear action
+        etInsulinTime.setOnClickListener(v -> showTimePicker(
+                activeMeal != null ? activeMeal.getInsulinTime() : "",
+                new OnTimeChangeListener() {
+                    @Override
+                    public void onTimeSelected(int hour, int minute) {
+                        setInsulinTime(DateTimeUtil.formatTime(hour, minute));
+                    }
+
+                    @Override
+                    public void onTimeCleared() {
+                        clearInsulinTime();
+                    }
+                }));
+        if (tilInsulinTime != null) {
+            tilInsulinTime.setEndIconOnClickListener(v -> clearInsulinTime());
+        }
 
         // Insulin dose input
         etInsulinDose.addTextChangedListener(new TextWatcher() {
@@ -396,6 +425,9 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
             if (textAdHocBadge != null) textAdHocBadge.setVisibility(View.GONE);
             if (btnDeleteAdHocMeal != null) btnDeleteAdHocMeal.setVisibility(View.GONE);
             if (textAdHocNote != null) textAdHocNote.setVisibility(View.GONE);
+            updateTimeField(tilMealStartTime, etMealStartTime, "");
+            updateTimeField(tilInsulinTime, etInsulinTime, "");
+            if (etInsulinDose != null) etInsulinDose.setText("");
             if (actvMealTimeZone != null) actvMealTimeZone.setText("", false);
             updateEmptyState();
             updateAggregationCards();
@@ -425,8 +457,8 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
 
         textMealAggregationLabel.setText(String.format(Locale.US, "MEAL TOTAL (%s):", meal.getMealName()));
 
-        etMealStartTime.setText(meal.getStartTime());
-        etInsulinTime.setText(meal.getInsulinTime());
+        updateTimeField(tilMealStartTime, etMealStartTime, meal.getStartTime());
+        updateTimeField(tilInsulinTime, etInsulinTime, meal.getInsulinTime());
         if (meal.getInsulinDose() > 0) {
             etInsulinDose.setText(String.format(Locale.US, "%.1f", meal.getInsulinDose()));
         } else {
@@ -759,15 +791,67 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
                 .show();
     }
 
-    private interface OnTimeSelectedListener {
-        void onTimeSelected(int hourOfDay, int minute);
+    private void setMealStartTime(@Nullable String timeStr) {
+        String normalized = timeStr != null ? timeStr.trim() : "";
+        updateTimeField(tilMealStartTime, etMealStartTime, normalized);
+        if (activeMeal != null) {
+            activeMeal.setStartTime(normalized);
+            mealRepository.saveOrUpdateMeal(activeMeal);
+        }
     }
 
-    private void showTimePicker(OnTimeSelectedListener listener) {
-        Calendar cal = Calendar.getInstance();
-        new TimePickerDialog(requireContext(),
+    private void clearMealStartTime() {
+        setMealStartTime("");
+    }
+
+    private void setInsulinTime(@Nullable String timeStr) {
+        String normalized = timeStr != null ? timeStr.trim() : "";
+        updateTimeField(tilInsulinTime, etInsulinTime, normalized);
+        if (activeMeal != null) {
+            activeMeal.setInsulinTime(normalized);
+            mealRepository.saveOrUpdateMeal(activeMeal);
+        }
+    }
+
+    private void clearInsulinTime() {
+        setInsulinTime("");
+    }
+
+    private void updateTimeField(@Nullable TextInputLayout til,
+                                 @Nullable TextInputEditText et,
+                                 @Nullable String timeValue) {
+        String normalized = timeValue != null ? timeValue.trim() : "";
+        if (et != null) {
+            et.setText(normalized);
+        }
+        if (til != null) {
+            til.setEndIconVisible(!normalized.isEmpty());
+        }
+    }
+
+    private interface OnTimeChangeListener {
+        void onTimeSelected(int hourOfDay, int minute);
+        void onTimeCleared();
+    }
+
+    private void showTimePicker(@Nullable String currentTime, OnTimeChangeListener listener) {
+        Calendar cal = DateTimeUtil.parseTime(currentTime);
+        if (cal == null) {
+            cal = Calendar.getInstance();
+        }
+        TimePickerDialog dialog = new TimePickerDialog(
+                requireContext(),
                 (view, hourOfDay, minute) -> listener.onTimeSelected(hourOfDay, minute),
-                cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), false).show();
+                cal.get(Calendar.HOUR_OF_DAY),
+                cal.get(Calendar.MINUTE),
+                false
+        );
+        dialog.setButton(
+                DialogInterface.BUTTON_NEUTRAL,
+                getString(R.string.action_clear),
+                (d, which) -> listener.onTimeCleared()
+        );
+        dialog.show();
     }
 
     @Override

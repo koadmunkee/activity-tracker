@@ -110,6 +110,8 @@
 * Use Google's standard security utilities such as GoogleAuthUtil and GoogleAccountCredential to
   perform any OAuth 2.0 handshakes. Assume that an OAuth 2.0 Client ID for the application's package
   and SHA-1 certificate fingerprint already exists.
+* All time user inputs should be clearable.
+  
 
 ## User Flows & Interface
 

@@ -14,8 +14,10 @@
     <string name="uncommitted_badge">Uncommitted</string>
     <string name="committed_badge">Committed</string>
     <string name="meal_start_time">Meal Start</string>
+    <string name="clear_meal_start_time">Clear meal start time</string>
     <string name="insulin_dose">Insulin</string>
     <string name="insulin_time">Insulin Time</string>
+    <string name="clear_insulin_time">Clear insulin time</string>
     <string name="meal_time_zone">Time Zone</string>
     <string name="hint_time_zone">Search or enter time zone…</string>
     <string name="add_food_row">+ Add Food</string>
@@ -149,6 +151,7 @@
     <!-- Common Actions -->
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_clear">Clear</string>
     <string name="action_delete">Delete</string>
     <string name="action_confirm">Confirm</string>
     <string name="action_close">Close</string>

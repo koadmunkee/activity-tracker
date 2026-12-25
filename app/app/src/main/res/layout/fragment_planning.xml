@@ -191,7 +191,10 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="12dp">
+                    android:paddingStart="8dp"
+                    android:paddingTop="12dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="12dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -245,9 +248,15 @@
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
+                            android:layout_weight="1.15"
                             android:layout_marginEnd="2dp"
-                            android:hint="@string/meal_start_time">
+                            android:hint="@string/meal_start_time"
+                            app:endIconContentDescription="@string/clear_meal_start_time"
+                            app:endIconDrawable="@drawable/ic_clear"
+                            app:endIconMinSize="24dp"
+                            app:endIconMode="custom"
+                            app:endIconScaleType="center"
+                            app:endIconTint="?attr/colorOnSurfaceVariant">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/et_meal_start_time"
@@ -256,6 +265,8 @@
                                 android:clickable="true"
                                 android:focusable="false"
                                 android:maxLines="1"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="4dp"
                                 android:singleLine="true"
                                 android:textSize="11sp" />
                         </com.google.android.material.textfield.TextInputLayout>
@@ -266,7 +277,7 @@
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
+                            android:layout_weight="0.75"
                             android:layout_marginStart="2dp"
                             android:layout_marginEnd="2dp"
                             android:hint="@string/insulin_dose">
@@ -277,6 +288,8 @@
                                 android:layout_height="wrap_content"
                                 android:inputType="numberDecimal"
                                 android:maxLines="1"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="8dp"
                                 android:singleLine="true"
                                 android:textSize="11sp" />
                         </com.google.android.material.textfield.TextInputLayout>
@@ -287,10 +300,16 @@
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
+                            android:layout_weight="1.15"
                             android:layout_marginStart="2dp"
                             android:layout_marginEnd="2dp"
-                            android:hint="@string/insulin_time">
+                            android:hint="@string/insulin_time"
+                            app:endIconContentDescription="@string/clear_insulin_time"
+                            app:endIconDrawable="@drawable/ic_clear"
+                            app:endIconMinSize="24dp"
+                            app:endIconMode="custom"
+                            app:endIconScaleType="center"
+                            app:endIconTint="?attr/colorOnSurfaceVariant">
 
                             <com.google.android.material.textfield.TextInputEditText
                                 android:id="@+id/et_insulin_time"
@@ -299,6 +318,8 @@
                                 android:clickable="true"
                                 android:focusable="false"
                                 android:maxLines="1"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="4dp"
                                 android:singleLine="true"
                                 android:textSize="11sp" />
                         </com.google.android.material.textfield.TextInputLayout>
@@ -309,7 +330,7 @@
                             style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_weight="1"
+                            android:layout_weight="0.95"
                             android:layout_marginStart="2dp"
                             android:hint="@string/meal_time_zone">
 
@@ -321,8 +342,8 @@
                                 android:background="@null"
                                 android:paddingTop="13dp"
                                 android:paddingBottom="13dp"
-                                android:paddingStart="16dp"
-                                android:paddingEnd="16dp"
+                                android:paddingStart="8dp"
+                                android:paddingEnd="8dp"
                                 android:completionThreshold="1"
                                 android:dropDownWidth="wrap_content"
                                 android:ellipsize="end"

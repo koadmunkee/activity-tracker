@@ -1,6 +1,7 @@
 package com.activitytracker.util;
 
 import java.text.ParseException;
+import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
@@ -13,6 +14,7 @@ public class DateTimeUtil {
     private static final String DATE_FORMAT = "yyyy-MM-dd";
     private static final String DISPLAY_DATE_FORMAT = "EEE, MMM d, yyyy";
     private static final String TIME_FORMAT = "h:mm a";
+    private static final String TIME_FORMAT_24H = "H:mm";
 
     public static String getTodayDateString() {
         SimpleDateFormat sdf = new SimpleDateFormat(DATE_FORMAT, Locale.US);
@@ -67,5 +69,34 @@ public class DateTimeUtil {
         cal.set(Calendar.MINUTE, minute);
         SimpleDateFormat sdf = new SimpleDateFormat(TIME_FORMAT, Locale.US);
         return sdf.format(cal.getTime());
+    }
+
+    /**
+     * Parses a formatted time string (e.g. "8:30 AM" or "14:30") into a Calendar
+     * with the parsed hour and minute, or returns null if empty or invalid.
+     */
+    public static Calendar parseTime(String timeStr) {
+        if (timeStr == null) return null;
+        String trimmed = timeStr.trim();
+        if (trimmed.isEmpty()) return null;
+
+        String[] patterns = new String[] { TIME_FORMAT, TIME_FORMAT_24H };
+        for (String pattern : patterns) {
+            SimpleDateFormat sdf = new SimpleDateFormat(pattern, Locale.US);
+            sdf.setLenient(false);
+            ParsePosition pos = new ParsePosition(0);
+            Date parsed = sdf.parse(trimmed, pos);
+            if (parsed != null && pos.getIndex() == trimmed.length()) {
+                Calendar parsedCal = Calendar.getInstance();
+                parsedCal.setTime(parsed);
+                Calendar result = Calendar.getInstance();
+                result.set(Calendar.HOUR_OF_DAY, parsedCal.get(Calendar.HOUR_OF_DAY));
+                result.set(Calendar.MINUTE, parsedCal.get(Calendar.MINUTE));
+                result.set(Calendar.SECOND, 0);
+                result.set(Calendar.MILLISECOND, 0);
+                return result;
+            }
+        }
+        return null;
     }
 }
