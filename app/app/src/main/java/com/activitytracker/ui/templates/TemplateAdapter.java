@@ -14,7 +14,6 @@ import com.activitytracker.R;
 import com.activitytracker.model.MealTemplate;
 import com.activitytracker.model.NutrientSummary;
 import com.activitytracker.model.TemplateItem;
-import com.google.android.material.button.MaterialButton;
 
 import java.util.List;
 import java.util.Locale;
@@ -27,7 +26,6 @@ public class TemplateAdapter extends RecyclerView.Adapter<TemplateAdapter.Templa
     public interface OnTemplateActionListener {
         void onEditTemplate(MealTemplate template);
         void onDeleteTemplate(MealTemplate template);
-        void onApplyTemplate(MealTemplate template);
     }
 
     private final Context context;
@@ -66,7 +64,6 @@ public class TemplateAdapter extends RecyclerView.Adapter<TemplateAdapter.Templa
         private final TextView textItems;
         private final ImageButton btnEdit;
         private final ImageButton btnDelete;
-        private final MaterialButton btnApply;
 
         public TemplateViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -77,7 +74,6 @@ public class TemplateAdapter extends RecyclerView.Adapter<TemplateAdapter.Templa
             textItems = itemView.findViewById(R.id.text_template_items_summary);
             btnEdit = itemView.findViewById(R.id.btn_edit_template);
             btnDelete = itemView.findViewById(R.id.btn_delete_template);
-            btnApply = itemView.findViewById(R.id.btn_apply_template);
         }
 
         public void bind(MealTemplate template) {
@@ -109,10 +105,6 @@ public class TemplateAdapter extends RecyclerView.Adapter<TemplateAdapter.Templa
 
             btnDelete.setOnClickListener(v -> {
                 if (listener != null) listener.onDeleteTemplate(template);
-            });
-
-            btnApply.setOnClickListener(v -> {
-                if (listener != null) listener.onApplyTemplate(template);
             });
         }
     }

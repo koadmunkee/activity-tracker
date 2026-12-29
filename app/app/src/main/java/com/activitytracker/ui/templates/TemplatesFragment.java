@@ -15,7 +15,6 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.activitytracker.MainActivity;
 import com.activitytracker.R;
 import com.activitytracker.db.TemplateRepository;
 import com.activitytracker.model.MealTemplate;
@@ -25,7 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Meal Templates View - allows creating, editing, deleting, and using meal templates (FR 3.1, 3.2).
+ * Meal Templates View - allows creating, editing, and deleting meal templates (FR 3.1, 3.2).
  */
 public class TemplatesFragment extends Fragment implements TemplateAdapter.OnTemplateActionListener {
 
@@ -105,13 +104,6 @@ public class TemplatesFragment extends Fragment implements TemplateAdapter.OnTem
                 })
                 .setNegativeButton(R.string.action_cancel, null)
                 .show();
-    }
-
-    @Override
-    public void onApplyTemplate(MealTemplate template) {
-        if (getActivity() instanceof MainActivity) {
-            ((MainActivity) getActivity()).applyTemplateAndOpenPlanning(template);
-        }
     }
 
     @Override

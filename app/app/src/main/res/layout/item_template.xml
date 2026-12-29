@@ -101,17 +101,5 @@
             android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="12sp" />
 
-        <!-- Quick apply button -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_apply_template"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Apply to Active Meal"
-            android:textSize="12sp"
-            app:icon="@drawable/ic_check"
-            app:iconSize="16dp" />
-
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

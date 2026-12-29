@@ -631,7 +631,7 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
                 .show();
     }
 
-    public void applyTemplateToActiveMeal(MealTemplate template) {
+    private void applyTemplateToActiveMeal(MealTemplate template) {
         if (activeMeal == null || template == null) return;
         activeMeal.getItems().clear();
         for (TemplateItem tItem : template.getItems()) {

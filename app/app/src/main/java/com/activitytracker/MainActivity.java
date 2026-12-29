@@ -13,7 +13,6 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentTransaction;
 
-import com.activitytracker.model.MealTemplate;
 import com.activitytracker.sync.MealCloudSynchronizer;
 import com.activitytracker.ui.config.ConfigFragment;
 import com.activitytracker.ui.foods.FoodsFragment;
@@ -159,15 +158,5 @@ public class MainActivity extends AppCompatActivity {
      */
     public void switchToPlanningTab() {
         bottomNav.setSelectedItemId(R.id.nav_planning);
-    }
-
-    /**
-     * Applies a template and opens the Planning tab.
-     */
-    public void applyTemplateAndOpenPlanning(MealTemplate template) {
-        bottomNav.setSelectedItemId(R.id.nav_planning);
-        if (planningFragment != null && planningFragment.isAdded()) {
-            planningFragment.applyTemplateToActiveMeal(template);
-        }
     }
 }
