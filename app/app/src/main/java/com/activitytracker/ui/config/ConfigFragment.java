@@ -37,7 +37,8 @@ import android.widget.TextView;
 /**
  * Configuration View - enables defining the number of meals in a day and custom names (FR 1.1),
  * synchronizing the food library with the master food library from Google Sheets (FR 1.2),
- * and pushing committed meal data to Google Cloud Storage (FR 1.3).
+ * enabling Cloud Storage meal push (FR 1.3), and explicitly initiating a single asynchronous
+ * push of unuploaded meals when enabled (FR 1.4).
  */
 public class ConfigFragment extends Fragment {
 
@@ -55,7 +56,7 @@ public class ConfigFragment extends Fragment {
     private TextView textSyncStatus;
     private FoodLibrarySynchronizer foodSynchronizer;
 
-    // Cloud storage push UI (FR 1.3)
+    // Cloud storage push UI (FR 1.3, FR 1.4)
     private MaterialSwitch switchCloudSync;
     private TextView textCloudAccount;
     private TextView textCloudSyncStatus;
@@ -65,6 +66,7 @@ public class ConfigFragment extends Fragment {
     private MealCloudSynchronizer mealCloudSynchronizer;
     private ActivityResultLauncher<Intent> accountPickerLauncher;
     private ActivityResultLauncher<Intent> authConsentLauncher;
+    private boolean isUpdatingCloudUi = false;
 
     private ConfigRepository configRepository;
     private final List<String> currentMealNames = new ArrayList<>();
@@ -88,10 +90,6 @@ public class ConfigFragment extends Fragment {
                                 cloudSyncStore.setCloudSyncEnabled(true);
                             }
                             updateCloudSyncUi();
-                            if (mealCloudSynchronizer != null) {
-                                mealCloudSynchronizer.startPeriodicSyncIfEnabled();
-                            }
-                            triggerCloudSyncNow();
                             return;
                         }
                     }
@@ -106,10 +104,14 @@ public class ConfigFragment extends Fragment {
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
                     if (result.getResultCode() == android.app.Activity.RESULT_OK) {
-                        Toast.makeText(requireContext(), "Permission granted. Resuming upload…", Toast.LENGTH_SHORT).show();
-                        triggerCloudSyncNow();
+                        if (isAdded()) {
+                            Toast.makeText(requireContext(), "Permission granted. Resuming upload…", Toast.LENGTH_SHORT).show();
+                        }
+                        triggerCloudSyncNow(false);
                     } else {
-                        Toast.makeText(requireContext(), "Cloud storage permission was not granted.", Toast.LENGTH_LONG).show();
+                        if (isAdded()) {
+                            Toast.makeText(requireContext(), "Cloud storage permission was not granted.", Toast.LENGTH_LONG).show();
+                        }
                         updateCloudSyncUi();
                     }
                 }
@@ -175,6 +177,7 @@ public class ConfigFragment extends Fragment {
 
         if (switchCloudSync != null) {
             switchCloudSync.setOnCheckedChangeListener((buttonView, isChecked) -> {
+                if (isUpdatingCloudUi) return;
                 if (isChecked) {
                     String account = cloudSyncStore.getCloudAccountName();
                     if (account == null || account.trim().isEmpty()) {
@@ -183,24 +186,22 @@ public class ConfigFragment extends Fragment {
                             accountPickerLauncher.launch(chooseIntent);
                         } catch (Exception e) {
                             Toast.makeText(requireContext(), "Account selection error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                            switchCloudSync.setChecked(false);
+                            cloudSyncStore.setCloudSyncEnabled(false);
+                            updateCloudSyncUi();
                         }
                     } else {
                         cloudSyncStore.setCloudSyncEnabled(true);
                         updateCloudSyncUi();
-                        mealCloudSynchronizer.startPeriodicSyncIfEnabled();
-                        triggerCloudSyncNow();
                     }
                 } else {
                     cloudSyncStore.setCloudSyncEnabled(false);
-                    mealCloudSynchronizer.stopPeriodicSync();
                     updateCloudSyncUi();
                 }
             });
         }
 
         if (btnCloudSyncNow != null) {
-            btnCloudSyncNow.setOnClickListener(v -> triggerCloudSyncNow());
+            btnCloudSyncNow.setOnClickListener(v -> triggerCloudSyncNow(true));
         }
 
         mealCloudSynchronizer.addListener(configSyncCallback);
@@ -321,28 +322,51 @@ public class ConfigFragment extends Fragment {
         });
     }
 
+    /**
+     * Determines whether the explicit manual cloud push option (FR 1.4) should be available.
+     * It is only available when cloud storage synchronization is enabled with a configured account.
+     */
+    public static boolean isManualCloudPushAvailable(boolean cloudSyncEnabled, @Nullable String accountName) {
+        return cloudSyncEnabled && accountName != null && !accountName.trim().isEmpty();
+    }
+
     private void updateCloudSyncUi() {
         if (switchCloudSync == null || cloudSyncStore == null) return;
 
         boolean enabled = cloudSyncStore.isCloudSyncEnabled();
         String account = cloudSyncStore.getCloudAccountName();
+        boolean available = isManualCloudPushAvailable(enabled, account);
+        boolean inProgress = mealCloudSynchronizer != null && mealCloudSynchronizer.isSyncInProgress();
 
-        switchCloudSync.setChecked(enabled);
+        isUpdatingCloudUi = true;
+        try {
+            switchCloudSync.setChecked(available);
+        } finally {
+            isUpdatingCloudUi = false;
+        }
 
-        if (enabled && account != null && !account.trim().isEmpty()) {
+        if (available) {
             if (textCloudAccount != null) {
                 textCloudAccount.setVisibility(View.VISIBLE);
                 textCloudAccount.setText(getString(R.string.cloud_account_label, account.trim()));
             }
             if (btnCloudSyncNow != null) {
                 btnCloudSyncNow.setVisibility(View.VISIBLE);
+                btnCloudSyncNow.setEnabled(!inProgress);
+            }
+            if (progressCloudSync != null) {
+                progressCloudSync.setVisibility(inProgress ? View.VISIBLE : View.GONE);
             }
             if (textCloudSyncStatus != null) {
-                String lastStatus = cloudSyncStore.getLastSyncStatus();
-                if (lastStatus != null && !lastStatus.isEmpty()) {
-                    textCloudSyncStatus.setText(lastStatus);
+                if (inProgress) {
+                    textCloudSyncStatus.setText(R.string.cloud_sync_in_progress);
                 } else {
-                    textCloudSyncStatus.setText(R.string.cloud_sync_enabled);
+                    String lastStatus = cloudSyncStore.getLastSyncStatus();
+                    if (lastStatus != null && !lastStatus.isEmpty()) {
+                        textCloudSyncStatus.setText(lastStatus);
+                    } else {
+                        textCloudSyncStatus.setText(R.string.cloud_sync_enabled);
+                    }
                 }
             }
         } else {
@@ -351,6 +375,10 @@ public class ConfigFragment extends Fragment {
             }
             if (btnCloudSyncNow != null) {
                 btnCloudSyncNow.setVisibility(View.GONE);
+                btnCloudSyncNow.setEnabled(false);
+            }
+            if (progressCloudSync != null) {
+                progressCloudSync.setVisibility(View.GONE);
             }
             if (textCloudSyncStatus != null) {
                 textCloudSyncStatus.setText(R.string.cloud_sync_disabled);
@@ -358,20 +386,21 @@ public class ConfigFragment extends Fragment {
         }
     }
 
-    private void triggerCloudSyncNow() {
-        if (mealCloudSynchronizer == null) return;
-        if (progressCloudSync != null) progressCloudSync.setVisibility(View.VISIBLE);
-        if (btnCloudSyncNow != null) btnCloudSyncNow.setEnabled(false);
-        if (textCloudSyncStatus != null) {
-            textCloudSyncStatus.setText(R.string.cloud_sync_in_progress);
+    /**
+     * Explicitly initiates a single asynchronous attempt to push all unuploaded committed meals
+     * to Cloud Storage (FR 1.4). Only permitted when cloud storage synchronization is enabled.
+     */
+    private void triggerCloudSyncNow(boolean allowAuthPrompt) {
+        if (mealCloudSynchronizer == null || cloudSyncStore == null) return;
+        if (!isManualCloudPushAvailable(cloudSyncStore.isCloudSyncEnabled(), cloudSyncStore.getCloudAccountName())) {
+            updateCloudSyncUi();
+            return;
         }
 
-        mealCloudSynchronizer.syncPendingMealsAsync(new MealCloudSynchronizer.SyncCallback() {
+        mealCloudSynchronizer.triggerSyncIfEnabled(new MealCloudSynchronizer.SyncCallback() {
             @Override
             public void onSuccess(MealCloudSynchronizer.SyncResult result) {
                 if (!isAdded()) return;
-                if (progressCloudSync != null) progressCloudSync.setVisibility(View.GONE);
-                if (btnCloudSyncNow != null) btnCloudSyncNow.setEnabled(true);
                 updateCloudSyncUi();
                 if (result.uploadedCount > 0) {
                     Toast.makeText(requireContext(),
@@ -385,11 +414,13 @@ public class ConfigFragment extends Fragment {
             @Override
             public void onRecoverableAuth(Intent recoveryIntent) {
                 if (!isAdded()) return;
-                if (progressCloudSync != null) progressCloudSync.setVisibility(View.GONE);
-                if (btnCloudSyncNow != null) btnCloudSyncNow.setEnabled(true);
                 updateCloudSyncUi();
-                if (recoveryIntent != null && authConsentLauncher != null) {
-                    authConsentLauncher.launch(recoveryIntent);
+                if (allowAuthPrompt && recoveryIntent != null && authConsentLauncher != null) {
+                    try {
+                        authConsentLauncher.launch(recoveryIntent);
+                    } catch (Exception e) {
+                        onError(e.getMessage() != null ? e.getMessage() : "NeedRemoteConsent");
+                    }
                 } else {
                     onError("NeedRemoteConsent");
                 }
@@ -398,38 +429,32 @@ public class ConfigFragment extends Fragment {
             @Override
             public void onError(String errorMessage) {
                 if (!isAdded()) return;
-                if (progressCloudSync != null) progressCloudSync.setVisibility(View.GONE);
-                if (btnCloudSyncNow != null) btnCloudSyncNow.setEnabled(true);
                 updateCloudSyncUi();
                 Toast.makeText(requireContext(),
                         getString(R.string.cloud_sync_error, errorMessage),
                         Toast.LENGTH_LONG).show();
             }
         });
+
+        updateCloudSyncUi();
     }
 
     private final MealCloudSynchronizer.SyncCallback configSyncCallback = new MealCloudSynchronizer.SyncCallback() {
         @Override
         public void onSuccess(MealCloudSynchronizer.SyncResult result) {
             if (!isAdded()) return;
-            if (progressCloudSync != null) progressCloudSync.setVisibility(View.GONE);
-            if (btnCloudSyncNow != null) btnCloudSyncNow.setEnabled(true);
             updateCloudSyncUi();
         }
 
         @Override
         public void onRecoverableAuth(Intent recoveryIntent) {
             if (!isAdded()) return;
-            if (progressCloudSync != null) progressCloudSync.setVisibility(View.GONE);
-            if (btnCloudSyncNow != null) btnCloudSyncNow.setEnabled(true);
             updateCloudSyncUi();
         }
 
         @Override
         public void onError(String errorMessage) {
             if (!isAdded()) return;
-            if (progressCloudSync != null) progressCloudSync.setVisibility(View.GONE);
-            if (btnCloudSyncNow != null) btnCloudSyncNow.setEnabled(true);
             updateCloudSyncUi();
         }
     };

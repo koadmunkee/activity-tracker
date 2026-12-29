@@ -39,16 +39,16 @@ public class MainActivity extends AppCompatActivity {
 
     private ActivityResultLauncher<Intent> authConsentLauncher;
 
-    private final MealCloudSynchronizer.SyncCallback globalSyncCallback = new MealCloudSynchronizer.SyncCallback() {
+    private final MealCloudSynchronizer.SyncCallback commitSyncCallback = new MealCloudSynchronizer.SyncCallback() {
         @Override
         public void onSuccess(MealCloudSynchronizer.SyncResult result) {
-            // Background sync success across any active view
+            // Single post-commit upload attempt succeeded
         }
 
         @Override
         public void onRecoverableAuth(Intent recoveryIntent) {
-            // Launch interactive OAuth consent dialog from whatever view the user is on
-            if (recoveryIntent != null && authConsentLauncher != null) {
+            // Launch interactive OAuth consent dialog if needed during a post-commit upload
+            if (!isFinishing() && !isDestroyed() && recoveryIntent != null && authConsentLauncher != null) {
                 try {
                     authConsentLauncher.launch(recoveryIntent);
                 } catch (Exception ignored) {}
@@ -57,7 +57,7 @@ public class MainActivity extends AppCompatActivity {
 
         @Override
         public void onError(String errorMessage) {
-            // Handled or recorded
+            // Error recorded in CloudSyncStore; no automatic retries (FR 1.3)
         }
     };
 
@@ -68,7 +68,7 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        // Register Activity-level OAuth consent launcher to enable authorization from any view
+        // Register Activity-level OAuth consent launcher for post-commit cloud uploads (FR 1.3)
         authConsentLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
@@ -106,27 +106,6 @@ public class MainActivity extends AppCompatActivity {
         if (savedInstanceState == null) {
             bottomNav.setSelectedItemId(R.id.nav_planning);
         }
-
-        // Initialize background cloud sync listener and periodic task if enabled (FR 1.3)
-        MealCloudSynchronizer synchronizer = MealCloudSynchronizer.getInstance(this);
-        synchronizer.addListener(globalSyncCallback);
-        synchronizer.startPeriodicSyncIfEnabled();
-        synchronizer.triggerSyncIfEnabled();
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        // Ensure synchronization check runs whenever returning to the application
-        MealCloudSynchronizer synchronizer = MealCloudSynchronizer.getInstance(this);
-        synchronizer.startPeriodicSyncIfEnabled();
-        synchronizer.triggerSyncIfEnabled();
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        MealCloudSynchronizer.getInstance(this).removeListener(globalSyncCallback);
     }
 
     private void setupBottomNavigation() {
@@ -162,11 +141,17 @@ public class MainActivity extends AppCompatActivity {
             ft.replace(R.id.fragment_container, selectedFragment);
             ft.commit();
 
-            // Trigger synchronization if enabled whenever navigating between views
-            MealCloudSynchronizer.getInstance(this).triggerSyncIfEnabled();
-
             return true;
         });
+    }
+
+    /**
+     * Triggered after a day's meals are committed in PlanningFragment.
+     * If cloud storage push is enabled, makes a single asynchronous attempt
+     * to upload all unuploaded committed meals (FR 1.3).
+     */
+    public void onMealsCommitted() {
+        MealCloudSynchronizer.getInstance(this).triggerSyncIfEnabled(commitSyncCallback);
     }
 
     /**

@@ -27,14 +27,17 @@
   the food is archived, otherwise FALSE.
 * **Functional requirement 1.3:** As the user in the configuration view, I want the option to push
   my meal data to cloud storage bucket georgeruiz-activity-tracker-meal-v4 to enable reporting in
-  big query. When this option is enabled, at regular intervals, committed meals that haven't been
-  uploaded to the bucket should be uploaded asynchronously as a new tsv file, one meal per row, with
-  columns local date, local time, calorie, carbohydrate, saturated fat, fat, protein, fiber,
-  cholesterol, digestible carbohydrate, description, insulin units, insulin time, timezone. The
-  description column should be a string of food/weight pairs formatted as weight followed by a
-  single space followed by food name, with each pair separated by a semicolon and with the entire
-  string ending with a semicolon. Meals that don't have any food/weight pairs should not be written
-  to the tsv file. These writes should authenticate via OAuth 2.0.
+  big query. When this option is enabled, whenever a meal is committed, make exactly one attempt to
+  commit all meals that haven't been uploaded to the bucket asynchronously as a new tsv file, one
+  meal per row, with columns local date, local time, calorie, carbohydrate, saturated fat, fat,
+  protein, fiber, cholesterol, digestible carbohydrate, description, insulin units, insulin time,
+  timezone. The description column should be a string of food/weight pairs formatted as weight
+  followed by a single space followed by food name, with each pair separated by a semicolon and with
+  the entire string ending with a semicolon. Meals that don't have any food/weight pairs should not
+  be written to the tsv file. These writes should authenticate via OAuth 2.0.
+* **Functional requirement 1.4:** As the user in the configuration view, I want the option to
+  explicitly initiate one attempt to push all meals that haven't been uploaded to the bucket
+  asynchronously. This option should only be available if cloud storage synchronization is enabled.
 * **Functional requirement 2.1:** As the user in the planning view I want to select one of day's
   meals to plan.
 * **Functional requirement 2.2:** As the user in the planning view, when planning a meal I want to

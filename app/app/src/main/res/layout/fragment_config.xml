@@ -350,13 +350,14 @@
                     android:indeterminate="true"
                     android:visibility="gone" />
 
-                <!-- Sync Now Button -->
+                <!-- Explicit One-Attempt Push Button (FR 1.4: only available when cloud sync is enabled) -->
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_cloud_sync_now"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
                     android:layout_marginTop="12dp"
+                    android:enabled="false"
                     android:text="@string/action_cloud_sync_now"
                     android:textSize="14sp"
                     android:visibility="gone"

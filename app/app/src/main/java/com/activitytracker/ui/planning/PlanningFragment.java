@@ -22,6 +22,7 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.activitytracker.MainActivity;
 import com.activitytracker.R;
 import com.activitytracker.db.ConfigRepository;
 import com.activitytracker.db.FoodRepository;
@@ -33,6 +34,7 @@ import com.activitytracker.model.MealTemplate;
 import com.activitytracker.model.NutrientSummary;
 import com.activitytracker.model.PlannedMeal;
 import com.activitytracker.model.TemplateItem;
+import com.activitytracker.sync.MealCloudSynchronizer;
 import com.activitytracker.util.DateTimeUtil;
 import com.activitytracker.util.NutrientCalculator;
 import com.google.android.material.button.MaterialButton;
@@ -727,8 +729,12 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
                 String.format(getString(R.string.commit_success), DateTimeUtil.formatDisplayDate(date)),
                 Snackbar.LENGTH_LONG).show();
 
-        // Trigger cloud synchronization if enabled (FR 1.3) regardless of current view
-        com.activitytracker.sync.MealCloudSynchronizer.getInstance(requireContext()).triggerSyncIfEnabled();
+        // Trigger a single asynchronous cloud upload attempt if enabled (FR 1.3)
+        if (getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).onMealsCommitted();
+        } else {
+            MealCloudSynchronizer.getInstance(requireContext()).triggerSyncIfEnabled();
+        }
     }
 
     /**
