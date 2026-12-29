@@ -57,9 +57,12 @@
   configurable list of foods when updating food rows.
 * **Functional requirement 2.6:** As the user in the planning view, when planning a meal I want the
   option to populate its food & weight pairs and insulin dosage amount from the most recently
-  committed meal with the same name.
+  committed meal with the same name. If food/weight pairs exist when this option is taken, the user
+  should be shown a confirmation dialogue warning that they'll be overwritten.
 * **Functional requirement 2.7:** As the user in the planning view, when planning a meal I want the
-  option to populate its food & weight pairs and insulin dosage amount from a template.
+  option to populate its food & weight pairs and insulin dosage amount from a template. If
+  food/weight pairs exist when this option is taken, the user should be shown a confirmation
+  dialogue warning that they'll be overwritten.
 * **Functional requirement 2.8:** As the user in the planning view, I want to be able to add any
   number of ad hoc meals to the current plan. An ad hoc meal is a special type of meal that cannot
   be populated from a prior day. It can be populated from a template.

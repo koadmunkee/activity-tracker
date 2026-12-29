@@ -39,6 +39,10 @@
     <string name="drag_food_row">Drag to reorder food row</string>
     <string name="no_recent_meal_found">No previously committed meal found for \"%1$s\".</string>
     <string name="select_template_title">Choose a Template</string>
+    <string name="overwrite_meal_confirm_title">Overwrite Food/Weight Pairs?</string>
+    <string name="overwrite_from_last_meal_confirm_msg">\"%1$s\" already has food/weight pairs. Populating from the most recently committed meal will overwrite them. Continue?</string>
+    <string name="overwrite_from_last_meal_confirm_msg_with_date">\"%1$s\" already has food/weight pairs. Populating from the most recently committed meal (%2$s) will overwrite them. Continue?</string>
+    <string name="overwrite_from_template_confirm_msg">\"%1$s\" already has food/weight pairs. Populating from template \"%2$s\" will overwrite them. Continue?</string>
 
     <!-- Ad Hoc Meals (FR 2.9) -->
     <string name="add_ad_hoc_meal">+ Ad Hoc Meal</string>
@@ -155,6 +159,7 @@
     <string name="action_clear">Clear</string>
     <string name="action_delete">Delete</string>
     <string name="action_confirm">Confirm</string>
+    <string name="action_overwrite">Overwrite</string>
     <string name="action_close">Close</string>
     <string name="action_edit">Edit</string>
     <string name="action_select">Select</string>

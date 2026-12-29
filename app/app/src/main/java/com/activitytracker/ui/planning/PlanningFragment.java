@@ -650,48 +650,131 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
     }
 
     /**
+     * Returns true if the meal currently contains food/weight pairs that would be overwritten
+     * when populating from a prior committed meal or a template (FR 2.6, FR 2.7).
+     */
+    public static boolean shouldConfirmOverwrite(@Nullable PlannedMeal meal) {
+        return meal != null && meal.hasFood();
+    }
+
+    /**
+     * Executes {@code applyAction} immediately if {@code targetMeal} has no food/weight pairs,
+     * or delegates to {@code showConfirmationDialog} to warn the user before overwriting
+     * existing food/weight pairs (FR 2.6, FR 2.7).
+     */
+    static void runWithOverwriteConfirmation(@Nullable PlannedMeal targetMeal,
+                                             @NonNull Runnable showConfirmationDialog,
+                                             @NonNull Runnable applyAction) {
+        if (targetMeal == null) {
+            return;
+        }
+        if (shouldConfirmOverwrite(targetMeal)) {
+            showConfirmationDialog.run();
+        } else {
+            applyAction.run();
+        }
+    }
+
+    static void copyMealContents(@NonNull PlannedMeal targetMeal, @NonNull PlannedMeal sourceMeal) {
+        targetMeal.getItems().clear();
+        for (MealItem sourceItem : sourceMeal.getItems()) {
+            MealItem copyItem = new MealItem();
+            copyItem.setMealId(targetMeal.getId());
+            copyItem.setFoodId(sourceItem.getFoodId());
+            copyItem.setFoodName(sourceItem.getFoodName());
+            copyItem.setWeight(sourceItem.getWeight());
+            copyItem.setFoodItem(sourceItem.getFoodItem());
+            targetMeal.addItem(copyItem);
+        }
+        targetMeal.setInsulinDose(sourceMeal.getInsulinDose());
+    }
+
+    static void copyTemplateContents(@NonNull PlannedMeal targetMeal, @NonNull MealTemplate template) {
+        targetMeal.getItems().clear();
+        for (TemplateItem tItem : template.getItems()) {
+            MealItem mItem = new MealItem();
+            mItem.setMealId(targetMeal.getId());
+            mItem.setFoodId(tItem.getFoodId());
+            mItem.setFoodName(tItem.getFoodName());
+            mItem.setWeight(tItem.getWeight());
+            mItem.setFoodItem(tItem.getFoodItem());
+            targetMeal.addItem(mItem);
+        }
+        targetMeal.setInsulinDose(template.getInsulinDose());
+    }
+
+    private void showOverwriteConfirmationDialog(@NonNull String message, @NonNull Runnable onConfirm) {
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.overwrite_meal_confirm_title)
+                .setMessage(message)
+                .setPositiveButton(R.string.action_overwrite, (dialog, which) -> onConfirm.run())
+                .setNegativeButton(R.string.action_cancel, null)
+                .show();
+    }
+
+    /**
      * FR 2.6: Populates food & weight pairs and insulin dosage amount from
      * the most recently committed meal with the same name.
+     * Shows a confirmation dialogue warning that existing food/weight pairs will
+     * be overwritten if any exist.
      */
     private void populateFromMostRecentCommittedMeal() {
+        clearFoodRowFocus();
         if (activeMeal == null) return;
         if (activeMeal.isAdHoc()) {
             Snackbar.make(requireView(), R.string.ad_hoc_cannot_populate_prior_day, Snackbar.LENGTH_LONG).show();
             return;
         }
-        PlannedMeal lastCommitted = mealRepository.getMostRecentCommittedMealByName(activeMeal.getMealName());
+        final PlannedMeal targetMeal = activeMeal;
+        final PlannedMeal lastCommitted = mealRepository.getMostRecentCommittedMealByName(targetMeal.getMealName());
         if (lastCommitted == null) {
             Snackbar.make(requireView(),
-                    String.format(getString(R.string.no_recent_meal_found), activeMeal.getMealName()),
+                    String.format(getString(R.string.no_recent_meal_found), targetMeal.getMealName()),
                     Snackbar.LENGTH_LONG).show();
             return;
         }
 
-        activeMeal.getItems().clear();
-        for (MealItem sourceItem : lastCommitted.getItems()) {
-            MealItem copyItem = new MealItem();
-            copyItem.setMealId(activeMeal.getId());
-            copyItem.setFoodId(sourceItem.getFoodId());
-            copyItem.setFoodName(sourceItem.getFoodName());
-            copyItem.setWeight(sourceItem.getWeight());
-            copyItem.setFoodItem(sourceItem.getFoodItem());
-            activeMeal.addItem(copyItem);
+        Runnable applyAction = () -> applyCommittedMeal(targetMeal, lastCommitted);
+        String displayDate = DateTimeUtil.formatDisplayDate(lastCommitted.getDate());
+        String confirmMessage = !displayDate.isEmpty()
+                ? getString(R.string.overwrite_from_last_meal_confirm_msg_with_date,
+                        targetMeal.getMealName(), displayDate)
+                : getString(R.string.overwrite_from_last_meal_confirm_msg,
+                        targetMeal.getMealName());
+
+        runWithOverwriteConfirmation(
+                targetMeal,
+                () -> showOverwriteConfirmationDialog(confirmMessage, applyAction),
+                applyAction
+        );
+    }
+
+    private void applyCommittedMeal(@NonNull PlannedMeal targetMeal, @NonNull PlannedMeal lastCommitted) {
+        copyMealContents(targetMeal, lastCommitted);
+        mealRepository.saveOrUpdateMeal(targetMeal);
+        if (activeMeal == targetMeal) {
+            selectMeal(targetMeal);
+        } else {
+            updateAggregationCards();
         }
-        activeMeal.setInsulinDose(lastCommitted.getInsulinDose());
 
-        mealRepository.saveOrUpdateMeal(activeMeal);
-        selectMeal(activeMeal);
-
-        Snackbar.make(requireView(),
-                String.format("Populated %s from committed meal on %s", activeMeal.getMealName(), lastCommitted.getDate()),
-                Snackbar.LENGTH_SHORT).show();
+        View rootView = getView();
+        if (rootView != null) {
+            Snackbar.make(rootView,
+                    String.format("Populated %s from committed meal on %s", targetMeal.getMealName(), lastCommitted.getDate()),
+                    Snackbar.LENGTH_SHORT).show();
+        }
     }
 
     /**
      * FR 2.7: Populates food & weight pairs and insulin dosage amount from a template.
+     * Shows a confirmation dialogue warning that existing food/weight pairs will
+     * be overwritten if any exist.
      */
     private void showTemplateSelectionDialog() {
+        clearFoodRowFocus();
         if (activeMeal == null) return;
+        final PlannedMeal targetMeal = activeMeal;
         List<MealTemplate> templates = templateRepository.getAllTemplates();
         if (templates.isEmpty()) {
             Toast.makeText(requireContext(), "No templates available. Create one in the Templates tab.", Toast.LENGTH_SHORT).show();
@@ -707,30 +790,34 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
                 .setTitle(R.string.select_template_title)
                 .setItems(templateNames, (dialog, which) -> {
                     MealTemplate selected = templates.get(which);
-                    applyTemplateToActiveMeal(selected);
+                    Runnable applyAction = () -> applyTemplateToMeal(targetMeal, selected);
+                    String confirmMessage = getString(
+                            R.string.overwrite_from_template_confirm_msg,
+                            targetMeal.getMealName(),
+                            selected.getTemplateName());
+                    runWithOverwriteConfirmation(
+                            targetMeal,
+                            () -> showOverwriteConfirmationDialog(confirmMessage, applyAction),
+                            applyAction
+                    );
                 })
                 .setNegativeButton(R.string.action_cancel, null)
                 .show();
     }
 
-    private void applyTemplateToActiveMeal(MealTemplate template) {
-        if (activeMeal == null || template == null) return;
-        activeMeal.getItems().clear();
-        for (TemplateItem tItem : template.getItems()) {
-            MealItem mItem = new MealItem();
-            mItem.setMealId(activeMeal.getId());
-            mItem.setFoodId(tItem.getFoodId());
-            mItem.setFoodName(tItem.getFoodName());
-            mItem.setWeight(tItem.getWeight());
-            mItem.setFoodItem(tItem.getFoodItem());
-            activeMeal.addItem(mItem);
+    private void applyTemplateToMeal(@NonNull PlannedMeal targetMeal, @NonNull MealTemplate template) {
+        copyTemplateContents(targetMeal, template);
+        mealRepository.saveOrUpdateMeal(targetMeal);
+        if (activeMeal == targetMeal) {
+            selectMeal(targetMeal);
+        } else {
+            updateAggregationCards();
         }
-        activeMeal.setInsulinDose(template.getInsulinDose());
 
-        mealRepository.saveOrUpdateMeal(activeMeal);
-        selectMeal(activeMeal);
-
-        Snackbar.make(requireView(), "Loaded template: " + template.getTemplateName(), Snackbar.LENGTH_SHORT).show();
+        View rootView = getView();
+        if (rootView != null) {
+            Snackbar.make(rootView, "Loaded template: " + template.getTemplateName(), Snackbar.LENGTH_SHORT).show();
+        }
     }
 
     /**
