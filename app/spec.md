@@ -69,6 +69,8 @@
   define meal time I should not be allowed to commit the day's meals.
 * **Functional requirement 2.11:** As the user in the planning view, if a meal has non-zero insulin
   but does not define insulin dosage time I should not be allowed to commit the day's meals.
+* **Functional requirement 2.12:** As the user in the planning view, I want to change the order of
+  food & weight pairs by dragging them up or down.
 * **Functional requirement 3.1:** As the user in the template view, I want to be able to create,
   edit and delete meal templates. The user should be able to assign the template a unique name. A
   meal template consists of food & weight pairs and insulin dosage amount, exactly like a

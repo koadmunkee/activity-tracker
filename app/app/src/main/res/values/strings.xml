@@ -36,6 +36,7 @@
     <string name="no_uncommitted_meals">All configured meals for today have been committed or none are set up.</string>
     <string name="food_hint">Search food…</string>
     <string name="weight_hint">Weight (g)</string>
+    <string name="drag_food_row">Drag to reorder food row</string>
     <string name="no_recent_meal_found">No previously committed meal found for \"%1$s\".</string>
     <string name="select_template_title">Choose a Template</string>
 

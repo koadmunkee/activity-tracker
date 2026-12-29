@@ -19,6 +19,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.ConcatAdapter;
+import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -55,14 +57,16 @@ import java.util.TimeZone;
 
 /**
  * Meal Planning View - default screen of Activity Tracker.
- * Manages daily meal planning, food/weight items, insulin & timings, time zone,
- * live aggregations, template/history population, and committing (FR 2.2).
+ * Manages daily meal planning, food/weight items, drag-and-drop reordering,
+ * insulin & timings, time zone, live aggregations, template/history population,
+ * and committing (FR 2.2, FR 2.12).
  */
 public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealItemChangeListener {
 
     private static final String KEY_ACTIVE_MEAL_ID = "key_active_meal_id";
     private static final String KEY_ACTIVE_MEAL_NAME = "key_active_meal_name";
 
+    private View pinnedHeaderLayout;
     private HorizontalScrollView scrollMealTabs;
     private ChipGroup chipGroupMeals;
     private TextView textDayPrimary;
@@ -100,7 +104,10 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
     private long lastActiveMealId = -1;
     private String lastActiveMealName = null;
     private List<FoodItem> availableFoods = new ArrayList<>();
+    private PlanningHeaderAdapter headerAdapter;
     private FoodRowAdapter foodRowAdapter;
+    private ConcatAdapter concatAdapter;
+    private ItemTouchHelper itemTouchHelper;
 
     private boolean isUpdatingUi = false;
 
@@ -144,6 +151,7 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
     }
 
     private void initViews(View root) {
+        pinnedHeaderLayout = root.findViewById(R.id.pinned_header_layout);
         scrollMealTabs = root.findViewById(R.id.scroll_meal_tabs);
         chipGroupMeals = root.findViewById(R.id.chip_group_meals);
         textDayPrimary = root.findViewById(R.id.text_day_primary_summary);
@@ -151,13 +159,20 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
         textMealAggregationLabel = root.findViewById(R.id.text_meal_aggregation_label);
         textMealPrimary = root.findViewById(R.id.text_meal_primary_summary);
         textMealSecondary = root.findViewById(R.id.text_meal_secondary_summary);
+        btnAddAdHocMeal = root.findViewById(R.id.btn_add_ad_hoc_meal);
 
-        tilMealStartTime = root.findViewById(R.id.til_meal_start_time);
-        etMealStartTime = root.findViewById(R.id.et_meal_start_time);
-        etInsulinDose = root.findViewById(R.id.et_insulin_dose);
-        tilInsulinTime = root.findViewById(R.id.til_insulin_time);
-        etInsulinTime = root.findViewById(R.id.et_insulin_time);
-        actvMealTimeZone = root.findViewById(R.id.actv_meal_time_zone);
+        recyclerFoodRows = root.findViewById(R.id.recycler_food_rows);
+        recyclerFoodRows.setLayoutManager(new LinearLayoutManager(requireContext()));
+
+        View headerView = LayoutInflater.from(requireContext())
+                .inflate(R.layout.layout_planning_header, recyclerFoodRows, false);
+
+        tilMealStartTime = headerView.findViewById(R.id.til_meal_start_time);
+        etMealStartTime = headerView.findViewById(R.id.et_meal_start_time);
+        etInsulinDose = headerView.findViewById(R.id.et_insulin_dose);
+        tilInsulinTime = headerView.findViewById(R.id.til_insulin_time);
+        etInsulinTime = headerView.findViewById(R.id.et_insulin_time);
+        actvMealTimeZone = headerView.findViewById(R.id.actv_meal_time_zone);
 
         if (tilMealStartTime != null) {
             tilMealStartTime.setEndIconVisible(false);
@@ -166,19 +181,42 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
             tilInsulinTime.setEndIconVisible(false);
         }
 
-        btnPopulateLastMeal = root.findViewById(R.id.btn_populate_last_meal);
-        btnPopulateTemplate = root.findViewById(R.id.btn_populate_template);
-        btnAddFoodRow = root.findViewById(R.id.btn_add_food_row);
-        btnCommitDay = root.findViewById(R.id.btn_commit_day);
-        btnAddAdHocMeal = root.findViewById(R.id.btn_add_ad_hoc_meal);
-        btnDeleteAdHocMeal = root.findViewById(R.id.btn_delete_ad_hoc_meal);
-        textAdHocBadge = root.findViewById(R.id.text_ad_hoc_badge);
-        textAdHocNote = root.findViewById(R.id.text_ad_hoc_note);
+        btnPopulateLastMeal = headerView.findViewById(R.id.btn_populate_last_meal);
+        btnPopulateTemplate = headerView.findViewById(R.id.btn_populate_template);
+        btnAddFoodRow = headerView.findViewById(R.id.btn_add_food_row);
+        btnCommitDay = headerView.findViewById(R.id.btn_commit_day);
+        btnDeleteAdHocMeal = headerView.findViewById(R.id.btn_delete_ad_hoc_meal);
+        textAdHocBadge = headerView.findViewById(R.id.text_ad_hoc_badge);
+        textAdHocNote = headerView.findViewById(R.id.text_ad_hoc_note);
+        textEmptyFoodRows = headerView.findViewById(R.id.text_empty_food_rows);
 
-        recyclerFoodRows = root.findViewById(R.id.recycler_food_rows);
-        textEmptyFoodRows = root.findViewById(R.id.text_empty_food_rows);
+        headerAdapter = new PlanningHeaderAdapter(headerView);
+        foodRowAdapter = new FoodRowAdapter(
+                requireContext(),
+                new ArrayList<>(),
+                availableFoods,
+                foodRepository,
+                this,
+                this::startDragForViewHolder
+        );
+        concatAdapter = new ConcatAdapter(headerAdapter, foodRowAdapter);
+        recyclerFoodRows.setAdapter(concatAdapter);
 
-        recyclerFoodRows.setLayoutManager(new LinearLayoutManager(requireContext()));
+        FoodRowTouchHelperCallback touchHelperCallback = new FoodRowTouchHelperCallback(
+                new FoodRowTouchHelperCallback.DragActionListener() {
+                    @Override
+                    public boolean onMoveItem(int fromPosition, int toPosition) {
+                        return handleMoveFoodRow(fromPosition, toPosition);
+                    }
+
+                    @Override
+                    public void onReorderFinished() {
+                        handleFoodRowReorderFinished();
+                    }
+                }
+        );
+        itemTouchHelper = new ItemTouchHelper(touchHelperCallback);
+        itemTouchHelper.attachToRecyclerView(recyclerFoodRows);
     }
 
     private void setupListeners() {
@@ -346,9 +384,7 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
         if (mealToSelect != null) {
             selectMeal(mealToSelect);
         } else {
-            activeMeal = null;
-            updateEmptyState();
-            updateAggregationCards();
+            selectMeal(null);
         }
     }
 
@@ -415,6 +451,7 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
     }
 
     private void selectMeal(PlannedMeal meal) {
+        long previousMealId = (this.activeMeal != null) ? this.activeMeal.getId() : -1;
         this.activeMeal = meal;
         if (meal != null) {
             this.lastActiveMealId = meal.getId();
@@ -431,6 +468,9 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
             updateTimeField(tilInsulinTime, etInsulinTime, "");
             if (etInsulinDose != null) etInsulinDose.setText("");
             if (actvMealTimeZone != null) actvMealTimeZone.setText("", false);
+            if (foodRowAdapter != null) {
+                foodRowAdapter.setData(new ArrayList<>(), availableFoods);
+            }
             updateEmptyState();
             updateAggregationCards();
             isUpdatingUi = false;
@@ -481,8 +521,12 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
             actvMealTimeZone.setText(tz, false);
         }
 
-        foodRowAdapter = new FoodRowAdapter(requireContext(), meal.getItems(), availableFoods, foodRepository, this);
-        recyclerFoodRows.setAdapter(foodRowAdapter);
+        if (foodRowAdapter != null) {
+            foodRowAdapter.setData(meal.getItems(), availableFoods);
+        }
+        if (previousMealId != -1 && previousMealId != meal.getId() && recyclerFoodRows != null) {
+            recyclerFoodRows.scrollToPosition(0);
+        }
 
         updateEmptyState();
         updateAggregationCards();
@@ -492,10 +536,48 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
     private void updateEmptyState() {
         if (activeMeal == null || activeMeal.getItems().isEmpty()) {
             textEmptyFoodRows.setVisibility(View.VISIBLE);
-            recyclerFoodRows.setVisibility(View.GONE);
         } else {
             textEmptyFoodRows.setVisibility(View.GONE);
-            recyclerFoodRows.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void startDragForViewHolder(@NonNull RecyclerView.ViewHolder viewHolder) {
+        clearFoodRowFocus();
+        if (itemTouchHelper != null) {
+            itemTouchHelper.startDrag(viewHolder);
+        }
+    }
+
+    private void clearFoodRowFocus() {
+        View focused = recyclerFoodRows != null ? recyclerFoodRows.findFocus() : null;
+        if (focused != null) {
+            if (focused instanceof AutoCompleteTextView) {
+                ((AutoCompleteTextView) focused).dismissDropDown();
+            }
+            if (pinnedHeaderLayout != null) {
+                pinnedHeaderLayout.requestFocus();
+            } else {
+                focused.clearFocus();
+            }
+        }
+    }
+
+    private boolean handleMoveFoodRow(int fromPosition, int toPosition) {
+        if (activeMeal == null) {
+            return false;
+        }
+        if (activeMeal.moveItem(fromPosition, toPosition)) {
+            if (foodRowAdapter != null) {
+                foodRowAdapter.notifyItemMoved(fromPosition, toPosition);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void handleFoodRowReorderFinished() {
+        if (activeMeal != null) {
+            mealRepository.saveOrUpdateMeal(activeMeal);
         }
     }
 
@@ -864,5 +946,17 @@ public class PlanningFragment extends Fragment implements FoodRowAdapter.OnMealI
     public void onResume() {
         super.onResume();
         loadPlanningData();
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (itemTouchHelper != null) {
+            itemTouchHelper.attachToRecyclerView(null);
+            itemTouchHelper = null;
+        }
+        if (recyclerFoodRows != null) {
+            recyclerFoodRows.setAdapter(null);
+        }
+        super.onDestroyView();
     }
 }

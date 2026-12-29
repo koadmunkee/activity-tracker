@@ -1,18 +1,24 @@
 package com.activitytracker.ui.planning;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.AutoCompleteTextView;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.activitytracker.R;
@@ -20,15 +26,18 @@ import com.activitytracker.db.FoodRepository;
 import com.activitytracker.model.FoodItem;
 import com.activitytracker.model.MealItem;
 import com.activitytracker.model.NutrientSummary;
+import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.textfield.TextInputEditText;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 /**
  * RecyclerView Adapter for planning view food & weight rows.
  * Implements requirement: weight adjustments do not update nutrient rollups
- * until focus is lost or enter is pressed.
+ * until focus is lost or enter is pressed, and supports vertical drag-and-drop
+ * reordering via drag handle or non-input card long-press (FR 2.12).
  */
 public class FoodRowAdapter extends RecyclerView.Adapter<FoodRowAdapter.FoodRowViewHolder> {
 
@@ -37,19 +46,38 @@ public class FoodRowAdapter extends RecyclerView.Adapter<FoodRowAdapter.FoodRowV
         void onMealItemDeleted(int position);
     }
 
+    public interface OnStartDragListener {
+        void onStartDrag(@NonNull RecyclerView.ViewHolder viewHolder);
+    }
+
     private final Context context;
-    private final List<MealItem> items;
-    private final List<FoodItem> availableFoods;
+    private List<MealItem> items;
+    private List<FoodItem> availableFoods;
     private final FoodRepository foodRepository;
     private final OnMealItemChangeListener changeListener;
+    @Nullable
+    private final OnStartDragListener dragStartListener;
 
     public FoodRowAdapter(Context context, List<MealItem> items, List<FoodItem> availableFoods,
                           FoodRepository foodRepository, OnMealItemChangeListener changeListener) {
+        this(context, items, availableFoods, foodRepository, changeListener, null);
+    }
+
+    public FoodRowAdapter(Context context, List<MealItem> items, List<FoodItem> availableFoods,
+                          FoodRepository foodRepository, OnMealItemChangeListener changeListener,
+                          @Nullable OnStartDragListener dragStartListener) {
         this.context = context;
-        this.items = items;
-        this.availableFoods = availableFoods;
+        this.items = items != null ? items : new ArrayList<>();
+        this.availableFoods = availableFoods != null ? availableFoods : new ArrayList<>();
         this.foodRepository = foodRepository;
         this.changeListener = changeListener;
+        this.dragStartListener = dragStartListener;
+    }
+
+    public void setData(@Nullable List<MealItem> newItems, @Nullable List<FoodItem> newAvailableFoods) {
+        this.items = newItems != null ? newItems : new ArrayList<>();
+        this.availableFoods = newAvailableFoods != null ? newAvailableFoods : new ArrayList<>();
+        notifyDataSetChanged();
     }
 
     @NonNull
@@ -62,7 +90,7 @@ public class FoodRowAdapter extends RecyclerView.Adapter<FoodRowAdapter.FoodRowV
     @Override
     public void onBindViewHolder(@NonNull FoodRowViewHolder holder, int position) {
         MealItem item = items.get(position);
-        holder.bind(item, position);
+        holder.bind(item);
     }
 
     @Override
@@ -72,6 +100,7 @@ public class FoodRowAdapter extends RecyclerView.Adapter<FoodRowAdapter.FoodRowV
 
     class FoodRowViewHolder extends RecyclerView.ViewHolder {
 
+        private final ImageView dragHandle;
         private final AutoCompleteTextView actvFoodName;
         private final TextInputEditText etFoodWeight;
         private final ImageButton btnDelete;
@@ -83,10 +112,14 @@ public class FoodRowAdapter extends RecyclerView.Adapter<FoodRowAdapter.FoodRowV
         private final TextView textProtein;
         private final TextView textSecondary;
 
-        private TextWatcher foodNameWatcher;
+        private final FoodAutocompleteAdapter autocompleteAdapter;
+        private MealItem boundItem;
+        private boolean isBinding = false;
 
+        @SuppressLint("ClickableViewAccessibility")
         public FoodRowViewHolder(@NonNull View itemView) {
             super(itemView);
+            dragHandle = itemView.findViewById(R.id.iv_drag_handle);
             actvFoodName = itemView.findViewById(R.id.actv_food_name);
             etFoodWeight = itemView.findViewById(R.id.et_food_weight);
             btnDelete = itemView.findViewById(R.id.btn_delete_food_row);
@@ -97,20 +130,11 @@ public class FoodRowAdapter extends RecyclerView.Adapter<FoodRowAdapter.FoodRowV
             textFat = itemView.findViewById(R.id.text_row_fat);
             textProtein = itemView.findViewById(R.id.text_row_protein);
             textSecondary = itemView.findViewById(R.id.text_row_secondary_nutrients);
-        }
 
-        public void bind(MealItem item, int position) {
-            // Food autocomplete setup
-            FoodAutocompleteAdapter autocompleteAdapter = new FoodAutocompleteAdapter(context, availableFoods);
+            autocompleteAdapter = new FoodAutocompleteAdapter(context, availableFoods);
             actvFoodName.setAdapter(autocompleteAdapter);
 
-            if (foodNameWatcher != null) {
-                actvFoodName.removeTextChangedListener(foodNameWatcher);
-            }
-
-            actvFoodName.setText(item.getFoodName());
-
-            foodNameWatcher = new TextWatcher() {
+            actvFoodName.addTextChangedListener(new TextWatcher() {
                 @Override
                 public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
 
@@ -119,16 +143,17 @@ public class FoodRowAdapter extends RecyclerView.Adapter<FoodRowAdapter.FoodRowV
 
                 @Override
                 public void afterTextChanged(Editable s) {
-                    item.setFoodName(s != null ? s.toString().trim() : "");
+                    if (isBinding || boundItem == null) return;
+                    boundItem.setFoodName(s != null ? s.toString().trim() : "");
                 }
-            };
-            actvFoodName.addTextChangedListener(foodNameWatcher);
+            });
 
             actvFoodName.setOnItemClickListener((parent, view, pos, id) -> {
+                if (boundItem == null) return;
                 FoodItem selectedFood = (FoodItem) parent.getItemAtPosition(pos);
                 if (selectedFood != null) {
-                    item.setFoodItem(selectedFood);
-                    updateNutrientViews(item);
+                    boundItem.setFoodItem(selectedFood);
+                    updateNutrientViews(boundItem);
                     if (changeListener != null) {
                         changeListener.onMealItemChanged();
                     }
@@ -136,48 +161,37 @@ public class FoodRowAdapter extends RecyclerView.Adapter<FoodRowAdapter.FoodRowV
             });
 
             actvFoodName.setOnFocusChangeListener((v, hasFocus) -> {
-                if (!hasFocus) {
+                if (!hasFocus && !isBinding && boundItem != null) {
                     String inputName = actvFoodName.getText().toString().trim();
                     if (!inputName.isEmpty()) {
                         FoodItem matched = foodRepository.getFoodByName(inputName);
-                        item.setFoodItem(matched);
+                        boundItem.setFoodItem(matched);
                         if (matched == null) {
-                            item.setFoodName(inputName);
+                            boundItem.setFoodName(inputName);
                         }
                     } else {
-                        item.setFoodItem(null);
-                        item.setFoodName("");
+                        boundItem.setFoodItem(null);
+                        boundItem.setFoodName("");
                     }
-                    updateNutrientViews(item);
+                    updateNutrientViews(boundItem);
                     if (changeListener != null) {
                         changeListener.onMealItemChanged();
                     }
                 }
             });
 
-            // Weight input setup
-            if (item.getWeight() > 0) {
-                if (item.getWeight() == Math.round(item.getWeight())) {
-                    etFoodWeight.setText(String.valueOf((long) item.getWeight()));
-                } else {
-                    etFoodWeight.setText(String.format(Locale.US, "%.1f", item.getWeight()));
-                }
-            } else {
-                etFoodWeight.setText("");
-            }
-
             // FR & User Flow: Adjusting meal weight will not trigger a change in nutrient
             // roll up until the field loses focus or enter is pressed.
             etFoodWeight.setOnFocusChangeListener((v, hasFocus) -> {
-                if (!hasFocus) {
-                    applyWeightChange(item);
+                if (!hasFocus && !isBinding && boundItem != null) {
+                    applyWeightChange(boundItem);
                 }
             });
 
             etFoodWeight.setOnEditorActionListener((v, actionId, event) -> {
-                if (actionId == EditorInfo.IME_ACTION_DONE ||
-                        (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN)) {
-                    applyWeightChange(item);
+                if (boundItem != null && (actionId == EditorInfo.IME_ACTION_DONE ||
+                        (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER && event.getAction() == KeyEvent.ACTION_DOWN))) {
+                    applyWeightChange(boundItem);
                     etFoodWeight.clearFocus();
                     return true;
                 }
@@ -192,7 +206,91 @@ public class FoodRowAdapter extends RecyclerView.Adapter<FoodRowAdapter.FoodRowV
                 }
             });
 
+            // Instant drag initiation via drag handle (FR 2.12)
+            if (dragHandle != null) {
+                dragHandle.setOnTouchListener((v, event) -> {
+                    int action = event.getActionMasked();
+                    if (action == MotionEvent.ACTION_DOWN) {
+                        if (dragStartListener != null) {
+                            dragStartListener.onStartDrag(FoodRowViewHolder.this);
+                        }
+                        return true;
+                    }
+                    if (action == MotionEvent.ACTION_UP) {
+                        v.performClick();
+                    }
+                    return false;
+                });
+            }
+
+            // Long-press drag initiation on non-input parts of the card (FR 2.12)
+            itemView.setOnLongClickListener(v -> {
+                if (dragStartListener != null) {
+                    dragStartListener.onStartDrag(FoodRowViewHolder.this);
+                    return true;
+                }
+                return false;
+            });
+        }
+
+        public void bind(MealItem item) {
+            isBinding = true;
+            this.boundItem = item;
+
+            autocompleteAdapter.updateData(availableFoods);
+            actvFoodName.setText(item.getFoodName() != null ? item.getFoodName() : "", false);
+
+            // Weight input setup
+            if (item.getWeight() > 0) {
+                if (item.getWeight() == Math.round(item.getWeight())) {
+                    etFoodWeight.setText(String.valueOf((long) item.getWeight()));
+                } else {
+                    etFoodWeight.setText(String.format(Locale.US, "%.1f", item.getWeight()));
+                }
+            } else {
+                etFoodWeight.setText("");
+            }
+
+            resetDragVisuals();
             updateNutrientViews(item);
+            isBinding = false;
+        }
+
+        public void onDragStarted() {
+            itemView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            float density = itemView.getResources().getDisplayMetrics().density;
+            if (itemView instanceof MaterialCardView) {
+                MaterialCardView card = (MaterialCardView) itemView;
+                card.setCardElevation(8f * density);
+                card.setStrokeColor(ContextCompat.getColor(context, R.color.clinical_teal));
+                card.setStrokeWidth(Math.round(2f * density));
+            }
+            itemView.setAlpha(0.95f);
+            itemView.animate().scaleX(1.02f).scaleY(1.02f).setDuration(120).start();
+        }
+
+        public void onDragEnded() {
+            itemView.animate().cancel();
+            itemView.animate().scaleX(1.0f).scaleY(1.0f).setDuration(120).start();
+            resetCardChrome();
+        }
+
+        private void resetDragVisuals() {
+            itemView.animate().cancel();
+            itemView.setScaleX(1.0f);
+            itemView.setScaleY(1.0f);
+            resetCardChrome();
+        }
+
+        private void resetCardChrome() {
+            float density = itemView.getResources().getDisplayMetrics().density;
+            itemView.setAlpha(1.0f);
+            if (itemView instanceof MaterialCardView) {
+                MaterialCardView card = (MaterialCardView) itemView;
+                card.setCardElevation(1f * density);
+                card.setStrokeColor(ContextCompat.getColor(context, R.color.clinical_card_stroke));
+                card.setStrokeWidth(Math.round(1f * density));
+            }
         }
 
         private void applyWeightChange(MealItem item) {

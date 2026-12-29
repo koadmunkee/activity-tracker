@@ -136,6 +136,24 @@ public class PlannedMeal implements Serializable {
     }
 
     /**
+     * Reorders a food & weight pair within this meal (FR 2.12).
+     * Shifts intervening items to match RecyclerView's notifyItemMoved semantics.
+     *
+     * @return true if the item order changed, false if indices are invalid or identical.
+     */
+    public boolean moveItem(int fromPosition, int toPosition) {
+        if (items == null
+                || fromPosition < 0 || fromPosition >= items.size()
+                || toPosition < 0 || toPosition >= items.size()
+                || fromPosition == toPosition) {
+            return false;
+        }
+        MealItem moved = items.remove(fromPosition);
+        items.add(toPosition, moved);
+        return true;
+    }
+
+    /**
      * Aggregates primary and secondary nutrients for this meal.
      */
     public NutrientSummary getNutrientSummary() {
